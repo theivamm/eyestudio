@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
-import {LayoutDashboard, Columns3, CalendarDays, Files, Radio, Users, Settings, Bell, Search, Plus, Sun, Moon, X, ChevronLeft, ChevronRight, ArrowUpRight, Check, Clock3, Circle, FileText, Paperclip, Link, LogOut, Menu, Sparkles, ShieldCheck, Upload, CheckCheck, Sheet, Presentation, Palette, Scissors, Video, AlignLeft, Flag, Tag, UserRound, CheckCircle2, KeyRound, Image as ImageIcon, Bold, Italic, Underline, Highlighter, AlignCenter, AlignRight, Heading2, Heading3, Type, Eraser, ExternalLink, Archive, ArchiveRestore} from 'lucide-react';
+import {LayoutDashboard, Columns3, CalendarDays, Files, Radio, Users, Settings, Bell, Search, Plus, Sun, Moon, X, ChevronLeft, ChevronRight, ArrowUpRight, Check, Clock3, Circle, FileText, Paperclip, Link, LogOut, Menu, Sparkles, ShieldCheck, Upload, CheckCheck, Sheet, Presentation, Palette, Scissors, Video, AlignLeft, Flag, Tag, UserRound, CheckCircle2, KeyRound, Image as ImageIcon, Bold, Italic, Underline, Highlighter, AlignCenter, AlignRight, Heading2, Heading3, Type, Eraser, ExternalLink, Archive, ArchiveRestore, UserPlus, Trash2} from 'lucide-react';
 import logoEy from './assets/imgs/logo-ey.png';
 import './style.css';
 import {DocumentLibrary, DocumentEditor} from './Documents';
@@ -102,7 +102,7 @@ function App(){
  const topbarMenusRef=React.useRef<HTMLDivElement>(null);
  useEffect(()=>{localStorage.setItem('ey-sidebar-collapsed',String(sidebarCollapsed))},[sidebarCollapsed]);
  useEffect(()=>{localStorage.setItem('ey-rail-collapsed',String(railCollapsed))},[railCollapsed]);
- const [page,setPage]=useState(initialRoute.page),[dark,setDark]=useState(localStorage.getItem('ey-theme')==='dark'),[session,setSession]=useState<any>(null),[authReady,setAuthReady]=useState(!db),[profile,setProfile]=useState<Row|null>(null),[data,setData]=useState<Record<string,Row[]>>({programs:[],tasks:[],documents:[],profiles:[],notifications:[],assets:[],program_members:[]}),[modal,setModal]=useState<any>(null),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[query,setQuery]=useState(''),[program,setProgram]=useState(initialRoute.program),[weekOf,setWeekOf]=useState(()=>{const base = initialRoute.week?new Date(initialRoute.week+'T00:00:00'):new Date(2026,11,7); const d = isNaN(base.getTime())?new Date(2026,11,7):base; const day=(d.getDay()+6)%7; d.setDate(d.getDate()-day); d.setHours(0,0,0,0); return d;}),[mobile,setMobile]=useState(false),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(''),[authView,setAuthView]=useState<'login'|'recover'>('login'),[loginMode,setLoginMode]=useState<'team'|'superadmin'>('team'),[adminUsers,setAdminUsers]=useState<any[]>([]),[adminUsersLoading,setAdminUsersLoading]=useState(false),[adminUsersError,setAdminUsersError]=useState(''),[superView,setSuperView]=useState<'panel'|'app'>(()=> (initialRoute.view==='panel'?'panel':'app'));
+ const [page,setPage]=useState(initialRoute.page),[dark,setDark]=useState(localStorage.getItem('ey-theme')==='dark'),[session,setSession]=useState<any>(null),[authReady,setAuthReady]=useState(!db),[profile,setProfile]=useState<Row|null>(null),[data,setData]=useState<Record<string,Row[]>>({programs:[],tasks:[],documents:[],profiles:[],notifications:[],assets:[],program_members:[]}),[modal,setModal]=useState<any>(null),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[query,setQuery]=useState(''),[program,setProgram]=useState(initialRoute.program),[weekOf,setWeekOf]=useState(()=>{const base = initialRoute.week?new Date(initialRoute.week+'T00:00:00'):new Date(2026,11,7); const d = isNaN(base.getTime())?new Date(2026,11,7):base; const day=(d.getDay()+6)%7; d.setDate(d.getDate()-day); d.setHours(0,0,0,0); return d;}),[mobile,setMobile]=useState(false),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(''),[authView,setAuthView]=useState<'login'|'recover'>('login'),[loginMode,setLoginMode]=useState<'team'|'superadmin'>('team'),[adminUsers,setAdminUsers]=useState<any[]>([]),[adminUsersLoading,setAdminUsersLoading]=useState(false),[adminUsersError,setAdminUsersError]=useState(''),[creatingUser,setCreatingUser]=useState(false),[newUserEmail,setNewUserEmail]=useState(''),[newUserPassword,setNewUserPassword]=useState(''),[newUserName,setNewUserName]=useState(''),[superView,setSuperView]=useState<'panel'|'app'>(()=> (initialRoute.view==='panel'?'panel':'app'));
  const admin=profile?.role==='administrador',editor=admin||profile?.role==='operador';
  const isSuperAdmin = String(session?.user?.email||'').toLowerCase()===SUPER_ADMIN_EMAIL;
  function canEditItem(item:Row){
@@ -138,8 +138,36 @@ function App(){
    setNotice(`Contraseña actualizada para ${email}.`);
   }catch(e:any){setNotice(e.message||'No se pudo cambiar la contraseña.')}
   finally{setBusy(false)}
- }
- useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('ey-theme',dark?'dark':'light')},[dark]);
+}
+async function createUser(){
+  if(!session?.access_token) return;
+  if(!newUserEmail||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newUserEmail)){setNotice('Correo electrónico inválido.');return;}
+  if(newUserPassword.length<8){setNotice('La contraseña debe tener al menos 8 caracteres.');return;}
+  setBusy(true);
+  try{
+    const r=await fetch('/api/admin/users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({email:newUserEmail,password:newUserPassword,full_name:newUserName})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw Error(j.error||'No se pudo crear el usuario.');
+    setNotice(`Usuario ${newUserEmail} creado.`);
+    setNewUserEmail('');setNewUserPassword('');setNewUserName('');setCreatingUser(false);
+    await loadAdminUsers();
+  }catch(e:any){setNotice(e.message||'No se pudo crear el usuario.')}
+  finally{setBusy(false)}
+}
+async function deleteUser(userId:string,email:string){
+  if(!confirm(`¿Eliminar al usuario ${email}? Esta acción no se deshace.`))return;
+  if(!session?.access_token) return;
+  setBusy(true);
+  try{
+    const r=await fetch(`/api/admin/users/${encodeURIComponent(userId)}`,{method:'DELETE',headers:{Authorization:`Bearer ${session.access_token}`}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw Error(j.error||'No se pudo eliminar el usuario.');
+    setNotice(`Usuario ${email} eliminado.`);
+    await loadAdminUsers();
+  }catch(e:any){setNotice(e.message||'No se pudo eliminar el usuario.')}
+  finally{setBusy(false)}
+}
+useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('ey-theme',dark?'dark':'light')},[dark]);
  useEffect(()=>{if(!db){setAuthReady(true);return;}db.auth.getSession().then(({data})=>{setSession(data.session);setAuthReady(true)});const {data:s}=db.auth.onAuthStateChange((event,sess)=>{setSession(sess);setAuthReady(true);if(event==='PASSWORD_RECOVERY')setModal({type:'password'})});return()=>s.subscription.unsubscribe()},[]);
  useEffect(()=>{if(!session){setLoadError('');setData({programs:[],tasks:[],documents:[],profiles:[],notifications:[],assets:[],program_members:[]});setProfile(null);return}refresh();if(!db)return;const channel=db.channel('ey-updates').on('postgres_changes',{event:'*',schema:'public'},()=>refresh()).subscribe();const timer=setInterval(refresh,60000);return()=>{db!.removeChannel(channel);clearInterval(timer)}},[session]);
  useEffect(()=>{if(isSuperAdmin) loadAdminUsers();},[isSuperAdmin,session?.access_token]);
@@ -444,33 +472,35 @@ function App(){
 
  if(!authReady) return <div className="loading-screen"><img src={logoEy} alt="EY!"/></div>;
 
- if(session && isSuperAdmin && superView==='panel'){
-  return <main className="super-admin-page"><div className="super-admin-shell">
-    <div className="super-admin-top">
-      <div className="login-brand"><span className="logo-mark"><img src={logoEy} alt="EY!"/></span><div><p className="eyebrow">EY! STREAMING</p><h1>Panel de super administrador</h1><p className="lead">Gestioná contraseñas de usuarios. Solo visible para {SUPER_ADMIN_EMAIL}.</p></div></div>
-      <div className="super-admin-actions">
-        <button className="secondary" onClick={()=>{sessionStorage.setItem('ey-super-view','app');setSuperView('app');window.location.hash=buildHash({page,program,week:localDateKey(weekOf),view:'app'});}}><ArrowUpRight size={16}/>Ir al dashboard</button>
-        <button className="secondary" onClick={()=>{sessionStorage.removeItem('ey-super-view'); if(db) db.auth.signOut();}}><LogOut size={16}/>Cerrar sesión</button>
-      </div>
-    </div>
-    <section className="panel super-admin-panel">
-      <div className="panel-head"><div><p className="eyebrow">Usuarios</p><h2>Accesos del equipo</h2></div><button className="secondary" onClick={loadAdminUsers} disabled={adminUsersLoading}>{adminUsersLoading?'Cargando…':'Actualizar'}</button></div>
-      {adminUsersError&&<p role="alert" className="form-error">{adminUsersError}</p>}
-      <div className="super-admin-list">
-        {adminUsers.map(u=>(
-          <div className="super-admin-user" key={u.id}>
-             <div className="super-admin-user-main"><Avatar id={u.id} name={u.profile?.full_name||u.email} avatar={u.profile?.avatar_key} size={44}/>
-              <div><strong>{u.profile?.full_name||u.email||'Sin nombre'}</strong><p>{u.email||'Sin correo'}{u.last_sign_in_at?` · Último acceso: ${new Date(u.last_sign_in_at).toLocaleString('es-AR')}`:''}</p></div>
-            </div>
-            <div className="super-admin-user-meta"><span className="tag">{u.profile?.role||'sin rol'}</span><button className="secondary" onClick={()=>setUserPassword(u.id,u.email||u.id)} disabled={busy}><KeyRound size={16}/>Cambiar contraseña</button></div>
-          </div>
-        ))}
-        {!adminUsersLoading&&!adminUsers.length&&!adminUsersError&&<p className="lead">No se encontraron usuarios.</p>}
-      </div>
-    </section>
-    {notice&&<div className="toast" role="status">{notice}<button aria-label="Cerrar mensaje" onClick={()=>setNotice('')}><X size={17}/></button></div>}
-  </div></main>;
- }
+  if(session && isSuperAdmin && superView==='panel'){
+   const ownId = String(session.user?.id||'');
+   return <main className="super-admin-page"><div className="super-admin-shell">
+     <div className="super-admin-top">
+       <div className="login-brand"><span className="logo-mark"><img src={logoEy} alt="EY!"/></span><div><p className="eyebrow">EY! STREAMING</p><h1>Panel de super administrador</h1><p className="lead">Gestioná usuarios del equipo. Solo visible para {SUPER_ADMIN_EMAIL}.</p></div></div>
+       <div className="super-admin-actions">
+         <button className="secondary" onClick={()=>{sessionStorage.setItem('ey-super-view','app');setSuperView('app');window.location.hash=buildHash({page,program,week:localDateKey(weekOf),view:'app'});}}><ArrowUpRight size={16}/>Ir al dashboard</button>
+         <button className="secondary" onClick={()=>{sessionStorage.removeItem('ey-super-view'); if(db) db.auth.signOut();}}><LogOut size={16}/>Cerrar sesión</button>
+       </div>
+     </div>
+     <section className="panel super-admin-panel">
+       <div className="panel-head"><div><p className="eyebrow">Usuarios</p><h2>Accesos del equipo</h2></div><div className="super-admin-head-right"><button className="secondary" onClick={loadAdminUsers} disabled={adminUsersLoading}>{adminUsersLoading?'Cargando…':'Actualizar'}</button>{creatingUser?<button className="secondary" onClick={()=>setCreatingUser(false)}>Cancelar</button>:<button className="secondary" onClick={()=>setCreatingUser(true)}><UserPlus size={14}/> Agregar usuario</button>}</div></div>
+       {adminUsersError&&<p role="alert" className="form-error">{adminUsersError}</p>}
+       {creatingUser&&<div className="super-admin-form"><form onSubmit={async e=>{e.preventDefault();await createUser()}}><label>Nombre de usuario (correo)<input name="email" type="email" value={newUserEmail} onChange={e=>setNewUserEmail(e.target.value)} required placeholder="usuario@equipo.com"/></label><label>Contraseña<input name="password" type="password" value={newUserPassword} onChange={e=>setNewUserPassword(e.target.value)} required placeholder="Mínimo 8 caracteres"/></label><label>Nombre completo<input name="full_name" type="text" value={newUserName} onChange={e=>setNewUserName(e.target.value)} placeholder="Opcional"/></label><button className="primary" type="submit" disabled={busy}>{busy?'Creando…':'Crear usuario'}</button><p className="form-hint">El usuario creado accede como equipo regular, sin ingreso a superadmin.</p></form></div>}
+       <div className="super-admin-list">
+         {adminUsers.filter(u=>String(u.id)!==ownId).map(u=>(
+           <div className="super-admin-user" key={u.id}>
+              <div className="super-admin-user-main"><Avatar id={u.id} name={u.profile?.full_name||u.email} avatar={u.profile?.avatar_key} size={44}/>
+               <div><strong>{u.profile?.full_name||u.email||'Sin nombre'}</strong><p>{u.email||'Sin correo'}{u.last_sign_in_at?` · Último acceso: ${new Date(u.last_sign_in_at).toLocaleString('es-AR')}`:''}</p></div>
+             </div>
+             <div className="super-admin-user-meta"><span className="tag">{u.profile?.role||'sin rol'}</span><span className="pw-hint">Contraseña: oculta (hasheada)</span><button className="secondary" onClick={()=>setUserPassword(u.id,u.email||u.id)} disabled={busy}><KeyRound size={16}/>Cambiar contraseña</button><button className="danger" onClick={()=>deleteUser(u.id,u.email||u.id)} disabled={busy}><Trash2 size={14}/> Eliminar</button></div>
+           </div>
+         ))}
+         {!adminUsersLoading&&!adminUsers.length&&!adminUsersError&&<p className="lead">No se encontraron usuarios.</p>}
+       </div>
+     </section>
+     {notice&&<div className="toast" role="status">{notice}<button aria-label="Cerrar mensaje" onClick={()=>setNotice('')}><X size={17}/></button></div>}
+   </div></main>;
+  }
 
  if(!session){
   return <main className="login-page"><div className="login-shell">
