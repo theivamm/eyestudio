@@ -102,7 +102,7 @@ function App(){
  const topbarMenusRef=React.useRef<HTMLDivElement>(null);
  useEffect(()=>{localStorage.setItem('ey-sidebar-collapsed',String(sidebarCollapsed))},[sidebarCollapsed]);
  useEffect(()=>{localStorage.setItem('ey-rail-collapsed',String(railCollapsed))},[railCollapsed]);
- const [page,setPage]=useState(initialRoute.page),[dark,setDark]=useState(localStorage.getItem('ey-theme')==='dark'),[session,setSession]=useState<any>(null),[authReady,setAuthReady]=useState(!db),[profile,setProfile]=useState<Row|null>(null),[data,setData]=useState<Record<string,Row[]>>({programs:[],tasks:[],documents:[],profiles:[],notifications:[],assets:[],program_members:[]}),[modal,setModal]=useState<any>(null),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[query,setQuery]=useState(''),[program,setProgram]=useState(initialRoute.program),[weekOf,setWeekOf]=useState(()=>{const base = initialRoute.week?new Date(initialRoute.week+'T00:00:00'):new Date(2026,11,7); const d = isNaN(base.getTime())?new Date(2026,11,7):base; const day=(d.getDay()+6)%7; d.setDate(d.getDate()-day); d.setHours(0,0,0,0); return d;}),[mobile,setMobile]=useState(false),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(''),[authView,setAuthView]=useState<'login'|'recover'>('login'),[loginMode,setLoginMode]=useState<'team'|'superadmin'>('team'),[adminUsers,setAdminUsers]=useState<any[]>([]),[adminUsersLoading,setAdminUsersLoading]=useState(false),[adminUsersError,setAdminUsersError]=useState(''),[creatingUser,setCreatingUser]=useState(false),[newUserEmail,setNewUserEmail]=useState(''),[newUserPassword,setNewUserPassword]=useState(''),[newUserName,setNewUserName]=useState(''),[superView,setSuperView]=useState<'panel'|'app'>(()=> (initialRoute.view==='panel'?'panel':'app'));
+ const [page,setPage]=useState(initialRoute.page),[dark,setDark]=useState(localStorage.getItem('ey-theme')==='dark'),[session,setSession]=useState<any>(null),[authReady,setAuthReady]=useState(!db),[profile,setProfile]=useState<Row|null>(null),[data,setData]=useState<Record<string,Row[]>>({programs:[],tasks:[],documents:[],profiles:[],notifications:[],assets:[],program_members:[]}),[modal,setModal]=useState<any>(null),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[query,setQuery]=useState(''),[program,setProgram]=useState(initialRoute.program),[weekOf,setWeekOf]=useState(()=>{const base = initialRoute.week?new Date(initialRoute.week+'T00:00:00'):new Date(2026,11,7); const d = isNaN(base.getTime())?new Date(2026,11,7):base; const day=(d.getDay()+6)%7; d.setDate(d.getDate()-day); d.setHours(0,0,0,0); return d;}),[mobile,setMobile]=useState(false),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(''),[authView,setAuthView]=useState<'login'|'recover'>('login'),[loginMode,setLoginMode]=useState<'team'|'superadmin'>('team'),[adminUsers,setAdminUsers]=useState<any[]>([]),[adminUsersLoading,setAdminUsersLoading]=useState(false),[adminUsersError,setAdminUsersError]=useState(''),[creatingUser,setCreatingUser]=useState(false),[newUserUsername,setNewUserUsername]=useState(''),[newUserPassword,setNewUserPassword]=useState(''),[newUserName,setNewUserName]=useState(''),[superView,setSuperView]=useState<'panel'|'app'>(()=> (initialRoute.view==='panel'?'panel':'app'));
  const admin=profile?.role==='administrador',editor=admin||profile?.role==='operador';
  const isSuperAdmin = String(session?.user?.email||'').toLowerCase()===SUPER_ADMIN_EMAIL;
  function canEditItem(item:Row){
@@ -141,15 +141,16 @@ function App(){
 }
 async function createUser(){
   if(!session?.access_token) return;
-  if(!newUserEmail||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newUserEmail)){setNotice('Correo electrónico inválido.');return;}
+  if(!newUserUsername){setNotice('Nombre de usuario requerido.');return;}
   if(newUserPassword.length<8){setNotice('La contraseña debe tener al menos 8 caracteres.');return;}
   setBusy(true);
   try{
-    const r=await fetch('/api/admin/users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({email:newUserEmail,password:newUserPassword,full_name:newUserName})});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok) throw Error(j.error||'No se pudo crear el usuario.');
-    setNotice(`Usuario ${newUserEmail} creado.`);
-    setNewUserEmail('');setNewUserPassword('');setNewUserName('');setCreatingUser(false);
+    const r=await fetch('/api/admin/users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({username:newUserUsername,password:newUserPassword,full_name:newUserName})});
+    let j;
+    try{j=await r.json()}catch(_){j={error:`HTTP ${r.status}`}}
+    if(!r.ok) throw Error(typeof j.error==='string'?j.error:(j.error&&j.error.message?j.error.message:JSON.stringify(j)||'No se pudo crear el usuario.'));
+    setNotice(`Usuario ${newUserUsername} creado.`);
+    setNewUserUsername('');setNewUserPassword('');setNewUserName('');setCreatingUser(false);
     await loadAdminUsers();
   }catch(e:any){setNotice(e.message||'No se pudo crear el usuario.')}
   finally{setBusy(false)}
@@ -485,16 +486,19 @@ useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localS
      <section className="panel super-admin-panel">
        <div className="panel-head"><div><p className="eyebrow">Usuarios</p><h2>Accesos del equipo</h2></div><div className="super-admin-head-right"><button className="secondary" onClick={loadAdminUsers} disabled={adminUsersLoading}>{adminUsersLoading?'Cargando…':'Actualizar'}</button>{creatingUser?<button className="secondary" onClick={()=>setCreatingUser(false)}>Cancelar</button>:<button className="secondary" onClick={()=>setCreatingUser(true)}><UserPlus size={14}/> Agregar usuario</button>}</div></div>
        {adminUsersError&&<p role="alert" className="form-error">{adminUsersError}</p>}
-       {creatingUser&&<div className="super-admin-form"><form onSubmit={async e=>{e.preventDefault();await createUser()}}><label>Nombre de usuario (correo)<input name="email" type="email" value={newUserEmail} onChange={e=>setNewUserEmail(e.target.value)} required placeholder="usuario@equipo.com"/></label><label>Contraseña<input name="password" type="password" value={newUserPassword} onChange={e=>setNewUserPassword(e.target.value)} required placeholder="Mínimo 8 caracteres"/></label><label>Nombre completo<input name="full_name" type="text" value={newUserName} onChange={e=>setNewUserName(e.target.value)} placeholder="Opcional"/></label><button className="primary" type="submit" disabled={busy}>{busy?'Creando…':'Crear usuario'}</button><p className="form-hint">El usuario creado accede como equipo regular, sin ingreso a superadmin.</p></form></div>}
+       {creatingUser&&<div className="super-admin-form"><form onSubmit={async e=>{e.preventDefault();await createUser()}}><label>Nombre de usuario<input name="username" type="text" value={newUserUsername} onChange={e=>setNewUserUsername(e.target.value)} required placeholder="usuario"/></label><label>Contraseña<input name="password" type="password" value={newUserPassword} onChange={e=>setNewUserPassword(e.target.value)} required placeholder="Mínimo 8 caracteres"/></label><label>Nombre completo<input name="full_name" type="text" value={newUserName} onChange={e=>setNewUserName(e.target.value)} placeholder="Opcional"/></label><button className="primary" type="submit" disabled={busy}>{busy?'Creando…':'Crear usuario'}</button><p className="form-hint">El usuario creado accede como equipo regular, sin ingreso a superadmin.</p></form></div>}
        <div className="super-admin-list">
-         {adminUsers.filter(u=>String(u.id)!==ownId).map(u=>(
+         {adminUsers.map(u=>{
+          const isOwn = String(u.id)===ownId;
+          return (
            <div className="super-admin-user" key={u.id}>
               <div className="super-admin-user-main"><Avatar id={u.id} name={u.profile?.full_name||u.email} avatar={u.profile?.avatar_key} size={44}/>
-               <div><strong>{u.profile?.full_name||u.email||'Sin nombre'}</strong><p>{u.email||'Sin correo'}{u.last_sign_in_at?` · Último acceso: ${new Date(u.last_sign_in_at).toLocaleString('es-AR')}`:''}</p></div>
+               <div><strong>{u.profile?.full_name||u.email||'Sin nombre'}</strong><p>{u.email||'Sin nombre de usuario'}{u.last_sign_in_at?` · Último acceso: ${new Date(u.last_sign_in_at).toLocaleString('es-AR')}`:''}</p></div>
              </div>
-             <div className="super-admin-user-meta"><span className="tag">{u.profile?.role||'sin rol'}</span><span className="pw-hint">Contraseña: oculta (hasheada)</span><button className="secondary" onClick={()=>setUserPassword(u.id,u.email||u.id)} disabled={busy}><KeyRound size={16}/>Cambiar contraseña</button><button className="danger" onClick={()=>deleteUser(u.id,u.email||u.id)} disabled={busy}><Trash2 size={14}/> Eliminar</button></div>
+             <div className="super-admin-user-meta"><span className="tag">{u.profile?.role||'sin rol'}</span><span className="pw-hint">Contraseña: oculta (hasheada)</span><button className="secondary" onClick={()=>setUserPassword(u.id,u.email||u.id)} disabled={busy}><KeyRound size={16}/>Cambiar contraseña</button><button className="danger" onClick={()=>deleteUser(u.id,u.email||u.id)} disabled={busy||isOwn}>{isOwn?'Tú (super admin)':'Eliminar'}</button></div>
            </div>
-         ))}
+          );
+         })}
          {!adminUsersLoading&&!adminUsers.length&&!adminUsersError&&<p className="lead">No se encontraron usuarios.</p>}
        </div>
      </section>

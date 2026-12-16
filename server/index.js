@@ -34,20 +34,21 @@ app.get('/api/health',(_req,res)=>res.json({status:'ok',service:'EY! Streaming'}
 app.get('/api/admin/users', requireSuperAdmin, async (_req,res)=>{
   const {data,error} = await admin.auth.admin.listUsers({page:1, perPage:1000});
   if(error) return res.status(500).json({error:error.message});
-  const users = (data?.users||[]).filter(u=>String(u.email||'').toLowerCase() !== SUPER_ADMIN_EMAIL).map(u=>({id:u.id,email:u.email,created_at:u.created_at,last_sign_in_at:u.last_sign_in_at,user_metadata:u.user_metadata||{}})).sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));
+  const users = (data?.users||[]).map(u=>({id:u.id,email:u.email,created_at:u.created_at,last_sign_in_at:u.last_sign_in_at,user_metadata:u.user_metadata||{}})).sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));
   res.json({users});
 });
 
 app.post('/api/admin/users', requireSuperAdmin, async (req,res)=>{
-  const email = String(req.body?.email||'').trim().toLowerCase();
+  const username = String(req.body?.username||'').trim();
   const password = String(req.body?.password||'');
   const full_name = String(req.body?.full_name||'').trim();
-  if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({error:'Correo electrónico inválido.'});
+  if(!username) return res.status(400).json({error:'Nombre de usuario requerido.'});
   if(password.length < 8) return res.status(400).json({error:'La contraseña debe tener al menos 8 caracteres.'});
-  if(email === SUPER_ADMIN_EMAIL) return res.status(403).json({error:'No se puede crear el super administrador desde acá.'});
-  const {data,error} = await admin.auth.admin.createUser({email, password, user_metadata: {full_name}, email_confirm:true});
-  if(error) return res.status(500).json({error:error.message});
-  res.json({ok:true,user:{id:data.user.id,email:data.user.email,full_name}});
+  if(username === SUPER_ADMIN_EMAIL) return res.status(403).json({error:'No se puede crear el super administrador desde acá.'});
+  const email = `${username.replace(/\s+/g,'_').toLowerCase()}@eystreaming.local`;
+  const {data,error} = await admin.auth.admin.createUser({email, password, user_metadata: {full_name, username}});
+  if(error) return res.status(500).json({error:error&&error.message?error.message:String(error)});
+  res.json({ok:true,user:{id:data.user.id,email:data.user.email,full_name,username}});
 });
 
 app.delete('/api/admin/users/:id', requireSuperAdmin, async (req,res)=>{
